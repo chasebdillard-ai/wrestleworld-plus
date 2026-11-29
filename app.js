@@ -131,7 +131,16 @@
   function evMetaLogo(c, e) { var p = evPromo(e); return p ? blogo(p).replace("<img", '<img style="height:18px;width:auto;max-width:70px;object-fit:contain"') : blogo(c.brand).replace("<img", '<img style="height:26px;width:auto;max-width:110px;object-fit:contain"'); }
   function evTitle(e) { return e[4] || String(e[2]).replace(/\s+\u00b7\s+Part\s.*$/, ""); }
   function evSub(e) { return e[4] && !e[5] ? e[2] : e[5]; }
-  function evPoster(e) { return "https://i.ytimg.com/vi/" + e[1] + "/hqdefault.jpg"; }
+  function evPoster(e) { return e[9] ? e[9] : evRumble(e) ? "" : "https://i.ytimg.com/vi/" + e[1] + "/hqdefault.jpg"; }  // [9] thumb from the schedule wins; Rumble without one: brand art only
+  function evBgUrl(e) { var u = e ? evPoster(e) : ""; return u ? "url(" + u.replace(/[\s"'()\\<>]/g, function (c) { return "%" + ("0" + c.charCodeAt(0).toString(16)).slice(-2); }) + ")," : ""; }  // unquoted url(): it sits inside a double-quoted style attribute
+  // 2026-11-28 Rumble EOTN entries: e[8] === "rumble", e[1] = Rumble embed id ("" = placeholder: guide/carousel only, slate instead of playback)
+  function evRumble(e) { return !!(e && e[8] === "rumble"); }
+  function evPlaceholder(e) { return evRumble(e) && !e[1]; }
+  function evImg(e) {  // carousel art for a pick: YouTube maxres, the schedule's thumb, or the promotion's brand art
+    if (e[9]) return '<img src="' + esc(e[9]) + '" alt="" loading="eager" onerror="this.style.opacity=0">';
+    if (!evRumble(e)) return ytImg(e[1]);
+    var p = evPromo(e) || "ww"; return '<div class="evart" style="background:' + B[p].pat + '"><img src="' + B[p].logo + '" alt="" loading="eager"></div>';
+  }
   function evState(c) {  // {live, ev, next, label, cd}
     var t = Date.now() / 1000, ev = evNow(c, t), nx = evNext(c, t);
     if (ev) return { live: true, ev: ev, next: nx, off: t - ev[0], left: ev[0] + ev[3] - t };
@@ -139,7 +148,7 @@
   }
   function evCard(c) {
     var st = evState(c), e = st.ev, b = c.brand, x = B[b];
-    var art = ' style="' + bvars(b) + ';background-image:' + (e ? "url(" + evPoster(e) + ")," : "") + "linear-gradient(135deg," + x.b1 + ',#0B0B16 70%)"';
+    var art = ' style="' + bvars(b) + ';background-image:' + evBgUrl(e) + "linear-gradient(135deg," + x.b1 + ',#0B0B16 70%)"';
     var idle = e ? null : evIdle(c);
     return '<a class="lc eotn ch-' + c.id + '" href="#/live/' + c.id + '" data-ch="' + c.id + '" style="' + bvars(b) + '"><div class="art"' + art + '><span class="tag">' + (st.live ? '<i class="dot"></i>Live · ' : "") + esc(evKick(e)) + "</span>" + blogo(b, "evlogo") +
       '<div class="chn"><b>' + esc(c.name) + "</b><small>" + (e ? (st.live ? "Now: " : (etDay(e[0]) === "Tonight" ? "Tonight: " : etDay(e[0]) + ": ")) + esc(evTitle(e)) : esc(idle.h)) + '</small></div></div><div class="bar"><i style="width:' + (st.live ? Math.round(st.off / e[3] * 100) : 0) + '%"></i></div><div class="nx">' +
@@ -410,10 +419,10 @@
     ["ww-eotn"].forEach(function (id) {
       var c = null; CH.forEach(function (x) { if (x.id === id) c = x; }); if (!c || !c.events) return;
       var st = evState(c), e = st.ev, b = c.brand;
-      if (e) out.push({ b: b, img: ytImg(e[1]), logo: 1, tag: (st.live ? '<i class="dot"></i>Live now · ' : "") + esc(evKick(e)),
+      if (e) out.push({ b: b, img: evImg(e), logo: 1, tag: (st.live ? '<i class="dot"></i>Live now · ' : "") + esc(evKick(e)),
         title: evTitle(e), sub: (evSub(e) ? evSub(e) + " · " : "") + (st.live ? "On the air now on " + c.name + ". Jump in where everyone else is." : etDay(e[0]) + " at " + etTime(e[0]) + " on " + c.name + ". One event, one night, everyone watching together."),
         badge: st.live ? "● LIVE NOW" : etDay(e[0]) + " · " + etTime(e[0]), btn: st.live ? "Watch live" : "Tune in", act: 'data-ch="' + id + '"', live: st.live });
-      if (e) evNextNights(c, 6).forEach(function (nx) { var wd = etDay(nx[0]); out.push({ b: b, img: ytImg(nx[1]), logo: 1, tag: "Coming " + wd + " \u00b7 " + etHr(nx[0]) + (evPromo(nx) ? " \u00b7 " + B[evPromo(nx)].name : ""), title: evTitle(nx),
+      if (e) evNextNights(c, 6).forEach(function (nx) { var wd = etDay(nx[0]); out.push({ b: b, img: evImg(nx), logo: 1, tag: "Coming " + wd + " \u00b7 " + etHr(nx[0]) + (evPromo(nx) ? " \u00b7 " + B[evPromo(nx)].name : ""), title: evTitle(nx),
         sub: (evSub(nx) ? evSub(nx) + " \u00b7 " : "") + wd + " at " + etTime(nx[0]) + " on " + c.name + ".", badge: "Coming " + wd, btn: "See the schedule", act: 'href="#/live/' + id + '"', nextNight: 1 }); });
     });
     var nw = newest(40), qn = queue(nw), brs = [];
@@ -739,7 +748,7 @@
   window.addEventListener("resize", function () { if (P.host) place(); });
   window.addEventListener("orientationchange", function () { if (P.host) setTimeout(place, 300); });
   function stopPlayer() {
-    killHls();
+    killHls(); if (RB.on || RW.firstChild) killRumble();
     clearInterval(P.tick); P.tick = null; clearTimeout(P.wd); P.want = null;
     try { if (P.player && P.ready) P.player.stopVideo(); } catch (e) {}
     unmuteBtn(false); hideDock(); ctlSync();
@@ -751,10 +760,10 @@
     else if (!show && b) b.remove();
     ctlSync();
   }
-  function isMuted(p) { if (H.on) return HV.muted; try { return !!(p.isMuted && p.isMuted()); } catch (e) { return false; } }
-  function pstate() { if (H.on) return HV.paused ? 2 : (HV.readyState < 3 ? 3 : 1); try { return P.player && P.ready ? P.player.getPlayerState() : -9; } catch (e) { return -9; } }
+  function isMuted(p) { if (RB.on) return rbMuted(); if (H.on) return HV.muted; try { return !!(p.isMuted && p.isMuted()); } catch (e) { return false; } }
+  function pstate() { if (RB.on) return rbState(); if (H.on) return HV.paused ? 2 : (HV.readyState < 3 ? 3 : 1); try { return P.player && P.ready ? P.player.getPlayerState() : -9; } catch (e) { return -9; } }
   function startVid() {
-    var p = P.player, w = P.want; if (!p || !w) return;
+    var p = P.player, w = P.want; if (!p || !w || w.rumble) return;  // 2026-11-28: a Rumble item never goes to the YouTube player (onReady after a Rumble start)
     plog("create:" + w.id + "@" + w.start);
     try {
       if (IS_IOS && !P.soundOK) p.mute(); else if (!P.userMuted) p.unMute();
@@ -787,7 +796,7 @@
     }, 1500);
   }
   function mkPlayer(el, id, start, onEnd, onErr) {
-    killHls();
+    killHls(); if (RB.on) killRumble();
     P.onEnd = onEnd; P.onErr = onErr; P.fellBack = false; P.tapped = 0;
     var s0 = Math.max(0, Math.floor((typeof start === "function" ? start() : start) || 0));
     P.want = { id: id, start: s0 };
@@ -822,7 +831,7 @@
   }
   function mkHls(el, c, onErr) {
     clearInterval(P.tick); clearTimeout(P.wd); P.want = null; try { if (P.player && P.ready) P.player.stopVideo(); } catch (e) {}
-    killHls(); unmuteBtn(false);
+    killHls(); if (RB.on) killRumble(); unmuteBtn(false);
     H.on = true; H.c = c; H.i = 0; P.want = { hls: c.id, id: "hls:" + c.id, start: 0 }; P.fellBack = false;
     showDock(el); dock.classList.add("hlson");
     HV.muted = (IS_IOS && !P.soundOK) || !!P.userMuted; try { HV.volume = 1; } catch (e) {}
@@ -862,7 +871,78 @@
     setTimeout(function () { if (!H.on) return; if (!HV.paused && !HV.muted) { P.soundOK = true; plog("sound-on"); } else if (HV.paused) { plog("unmute-blocked"); HV.muted = true; unmuteBtn(true); HV.play().catch(function () {}); } ctlSync(); }, 900);
   }
   if (!NATIVE_HLS) setTimeout(function () { if (typeof CH !== "undefined" && CH && CH.some(function (c) { return c.hls; })) hlsLib().catch(function () {}); }, 2500);  // preload hls.js so a tap starts at once
+  /* ---------------- Rumble path (2026-11-28): Event of the Night picks with "src": "rumble" ----------------
+     A separate container (#rmbw) in the same dock, next to the (hidden, still ready) YouTube iframe, exactly like the HLS <video>:
+     the YouTube iframe is never moved or recreated, so the YouTube one-tap path is untouched. Rumble's official embedJS player
+     (https://rumble.com/embedJS/u4, Rumble("play", {video, div, api})) is created fresh for each Rumble item inside #rmbw;
+     its api gives play(force) / pause / mute / unmute / setCurrentTime / getCurrentTime / getPaused / on("videoEnd").
+     VOD picks seek to now - start (like YouTube); live picks (live=1) are not seeked (Rumble joins live streams at the live edge).
+     Rumble's player script loads async, so the tap's gesture can't be carried to it: we start it with play(true), muted on iOS
+     (or when unmuted play is refused) + "Tap to unmute"; if it still won't start, Rumble's own big play button is visible and
+     one tap on it starts it. If embedJS can't load at all (blocked / offline), the plain iframe embed /embed/<id>/?pub=4&autoplay=2
+     is used (no seek possible there; it starts from the beginning or the live edge). */
+  var RW = document.createElement("div"); RW.id = "rmbw"; dock.insertBefore(RW, dock.querySelector(".netbug"));
+  var RB = { on: false, api: null, tok: 0, wd: null, id: null, ifr: false, onEnd: null, onErr: null };
+  P.RB = RB;  // test hook
+  function rumbleLib(id) {  // Rumble's official loader stub (verbatim pattern from Rumble's embed code, pub u4)
+    if (!window.Rumble) !function (r, u, m, b, l, e) { r._Rumble = b, r[b] || (r[b] = function () { (r[b]._ = r[b]._ || []).push(arguments); if (r[b]._.length == 1) { l = u.createElement(m), e = u.getElementsByTagName(m)[0], l.async = 1, l.id = "rumblejs", l.src = "https://rumble.com/embedJS/u4" + (arguments[1].video ? "." + arguments[1].video : "") + "/?url=" + encodeURIComponent(location.href) + "&args=" + encodeURIComponent(JSON.stringify([].slice.apply(arguments))), l.onerror = function () { RB.libFail = 1; }, e.parentNode.insertBefore(l, e); } }); }(window, document, "script", "Rumble");
+    return window.Rumble;
+  }
+  function killRumble() {
+    clearTimeout(RB.wd); RB.wd = null; RB.tok++;
+    if (RB.api) { try { RB.api.off("videoEnd"); RB.api.off("loadVideo"); } catch (e) {} try { RB.api.pause(); } catch (e) {} }
+    if (RB.on || RW.firstChild) RW.innerHTML = "";  // drops the Rumble iframe = stops it for sure
+    RB.on = false; RB.api = null; RB.id = null; RB.ifr = false; RB.onEnd = RB.onErr = null; dock.classList.remove("rmbon");
+  }
+  function rbState() { if (!RB.api) return RB.ifr ? 1 : 3; try { return RB.api.getPaused() ? 2 : 1; } catch (e) { return 3; } }
+  function rbMuted() { try { return !!(RB.api && RB.api.getMuted()); } catch (e) { return false; } }
+  function mkRumble(el, id, start, live, onEnd, onErr) {
+    clearInterval(P.tick); clearTimeout(P.wd); P.want = null; try { if (P.player && P.ready) P.player.stopVideo(); } catch (e) {}  // pause the inactive YouTube player
+    killHls(); killRumble(); unmuteBtn(false);
+    P.onEnd = null; P.onErr = null; P.fellBack = false;
+    var tok = ++RB.tok, st = function () { return live ? 0 : Math.max(0, Math.floor((typeof start === "function" ? start() : start) || 0)); };
+    RB.on = true; RB.id = id; RB.onEnd = onEnd; RB.onErr = onErr; P.want = { rumble: id, id: "rumble:" + id, start: st() };
+    showDock(el); dock.classList.add("rmbon");
+    var did = "rmbp" + tok; RW.innerHTML = '<div id="' + did + '" class="rmbp"></div>';
+    plog("rumble:" + id + "@" + P.want.start + (live ? ":live" : ""));
+    function iframeFallback(why) {  // official iframe embed: no API, so no seek / end event (starts at 0 or the live edge)
+      if (RB.tok !== tok) return; plog("rumble-iframe:" + why); RB.api = null; RB.ifr = true;
+      RW.innerHTML = '<iframe class="rmbi" src="https://rumble.com/embed/' + encodeURIComponent(id) + '/?pub=4&autoplay=2" title="Video player" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>';
+      ctlSync();
+    }
+    function begin(api) {
+      if (RB.tok !== tok) return; RB.api = api; plog("rumble-api");
+      try { api.on("videoEnd", function () { if (RB.tok === tok && RB.onEnd) RB.onEnd(); }); } catch (e) {}
+      var started = false;
+      function go() {
+        if (RB.tok !== tok || started) return; started = true;
+        try { if ((IS_IOS && !P.soundOK) || P.userMuted) api.mute(); else api.unmute(); } catch (e) {}
+        var s0 = st(); if (s0 > 2) { try { api.setCurrentTime(s0); } catch (e) {} }  // VOD: same offset everyone else is at
+        try { api.play(true); } catch (e) {}
+        RB.wd = setTimeout(function () {
+          if (RB.tok !== tok) return;
+          if (rbState() === 1) { unmuteBtn(rbMuted()); ctlSync(); return; }
+          plog("rumble-fallback-muted"); try { api.mute(); api.play(true); } catch (e) {} P.fellBack = true; unmuteBtn(true);
+          RB.wd = setTimeout(function () { if (RB.tok !== tok) return; if (rbState() !== 1) plog("rumble-needs-tap"); else if (!live) { var s1 = st(); try { if (Math.abs(api.getCurrentTime() - s1) > 20) api.setCurrentTime(s1); } catch (e) {} } ctlSync(); }, 2500);  // Rumble's own play button is on screen
+        }, 1800);
+      }
+      try { api.on("loadVideo", go); } catch (e) {}
+      setTimeout(go, 1200);  // loadVideo may have fired before the listener was attached
+      try { api.on("play", function () { if (RB.tok !== tok) return; if (!live) { var s1 = st(); try { if (Math.abs(api.getCurrentTime() - s1) > 20) api.setCurrentTime(s1); } catch (e) {} } ctlSync(); }); api.on("pause", ctlSync); api.on("mute", function () { ctlSync(); }); } catch (e) {}
+    }
+    try {
+      rumbleLib(id)("play", { video: id, div: did, autoplay: 2, rel: 0, api: begin });
+    } catch (e) { return iframeFallback("throw"); }
+    RB.wd = setTimeout(function () { if (RB.tok === tok && !RB.api) iframeFallback(RB.libFail ? "lib" : "timeout"); }, 9000);  // embedJS blocked / never answered
+  }
+  function rumbleUnmute() {
+    P.userMuted = false; var a = RB.api; if (!a) { unmuteBtn(false); return; }
+    try { a.unmute(); a.setVolume(1); if (a.getPaused()) a.play(true); } catch (e) {}
+    P.fellBack = false; unmuteBtn(false);
+    setTimeout(function () { if (!RB.on || RB.api !== a) return; if (rbState() === 1 && !rbMuted()) { P.soundOK = true; plog("sound-on"); } else if (rbState() !== 1) { plog("unmute-blocked"); try { a.mute(); a.play(true); } catch (e) {} unmuteBtn(true); } ctlSync(); }, 900);
+  }
   function unmute() {
+    if (RB.on) return rumbleUnmute();
     if (H.on) return hlsUnmute();
     var p = P.player; if (!p) return;
     P.userMuted = false;
@@ -876,6 +956,7 @@
     }, 900);
   }
   function togglePlay() {
+    if (RB.on) { var ra = RB.api; if (!ra) return !!RB.ifr; try { if (ra.getPaused()) ra.play(true); else ra.pause(); } catch (e) {} setTimeout(ctlSync, 300); return true; }
     if (H.on) { if (HV.paused) { var q = HV.play(); if (q && q.catch) q.catch(function () { HV.muted = true; unmuteBtn(true); HV.play().catch(function () {}); }); } else HV.pause(); setTimeout(ctlSync, 300); return true; }
     var p = P.player; if (!p || !P.want) return false;
     var st = pstate();
@@ -945,13 +1026,15 @@
   }
   function evFrame() {  // not playing: tune button when the event is on the air, otherwise the branded "Coming" slate with countdown
     var c = LV.ch, fr = $("#lframe"); if (!c || !fr || P.mode === "live") return;
-    var st = evState(c), e = st.ev, b = c.brand, k = st.live ? "live" : (e ? "c" + e[0] : "none");
+    var st = evState(c), e = st.ev, b = c.brand, k = st.live ? (evPlaceholder(e) ? "ph" + e[0] : "live") : (e ? "c" + e[0] : "none");
     if (fr.getAttribute("data-k") === k) { var cd = fr.querySelector("[data-evcd]"); if (cd) cd.textContent = "Starts in " + clock(+cd.getAttribute("data-evcd") - Date.now() / 1000); return; }
     fr.setAttribute("data-k", k); setTimeout(ctlSync, 0);
-    var bg = '<div class="evbg" style="background-image:' + (e ? "url(" + evPoster(e) + ")," : "") + "linear-gradient(135deg," + B[b].b1 + ',#0B0B16 70%)"></div>';
-    if (st.live) fr.innerHTML = '<div class="tune evtune" style="' + bvars(b) + '">' + bg + '<button data-tune><span>' + ICON.play + "</span>Watch " + esc(c.name) + "<small>" + esc(evTitle(e)) + " · Live now</small></button></div>";
+    var bg = '<div class="evbg" style="background-image:' + evBgUrl(e) + "linear-gradient(135deg," + B[b].b1 + ',#0B0B16 70%)"></div>';
+    if (st.live && evPlaceholder(e)) fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(b) + '">' + bg + '<div class="evsl">' + blogo(b, "evlogo") + '<p class="k">' + esc("Tonight" + (evPromo(e) ? " \u00b7 " + B[evPromo(e)].name : "")) + "</p><h3>" + esc(evTitle(e)) + "</h3>" + (evSub(e) ? "<p>" + esc(evSub(e)) + "</p>" : "") +
+      '<p class="when">' + esc("Starts at " + etHr(e[0]) + " on Rumble") + '</p><p class="cd">The live stream will appear here as soon as it\u2019s up.</p></div></div>';
+    else if (st.live) fr.innerHTML = '<div class="tune evtune" style="' + bvars(b) + '">' + bg + '<button data-tune><span>' + ICON.play + "</span>Watch " + esc(c.name) + "<small>" + esc(evTitle(e)) + " · Live now</small></button></div>";
     else fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(b) + '">' + bg + '<div class="evsl">' + blogo(b, "evlogo") + '<p class="k">' + (e ? esc(etDay(e[0]) + (evPromo(e) ? " \u00b7 " + B[evPromo(e)].name : "")) : "Event of the Night") + "</p>" +
-      (e ? "<h3>" + esc(evTitle(e)) + "</h3>" + (evSub(e) ? "<p>" + esc(evSub(e)) + "</p>" : "") + '<p class="when">' + esc(st.label) + '</p><p class="cd" data-evcd="' + e[0] + '">Starts in ' + clock(st.cd) + "</p>"
+      (e ? "<h3>" + esc(evTitle(e)) + "</h3>" + (evSub(e) ? "<p>" + esc(evSub(e)) + "</p>" : "") + '<p class="when">' + esc(st.label) + (evRumble(e) ? " on Rumble" : "") + '</p><p class="cd" data-evcd="' + e[0] + '">Starts in ' + clock(st.cd) + "</p>"
          : (function (x) { return "<h3>" + esc(x.h) + '</h3><p class="when">' + esc(x.p) + "</p>"; })(evIdle(c))) + "</div></div>";
   }
   function evInfo(c) {
@@ -1017,10 +1100,29 @@
     var c = LV.ch, fr = $("#lframe"), e = evNow(c); if (!c || !fr) return;
     if (!e) { evFrame(); return; }
     fr.removeAttribute("data-k");
+    if (evPlaceholder(e)) { if (P.mode === "live") destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; evFrame(); return; }  // Rumble stream id not set yet: slate, never play
     P.mode = "live"; LV.playing = e[1]; LV.evId = e[0] + e[1];
-    mkPlayer(fr, e[1], function () { return e[7] ? 0 : Date.now() / 1000 - e[0]; },  // e[7]: live stream, join at the live edge
+    (evRumble(e) ? function (el, id, st, en, er) { mkRumble(el, id, st, e[7], en, er); } : mkPlayer)(fr, e[1], function () { return e[7] ? 0 : Date.now() / 1000 - e[0]; },  // e[7]: live stream, join at the live edge
       function () { setTimeout(function () { if (P.mode === "live") { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; liveInfo(); if (evNow(c) && !e[7]) tuneEvent(); else if (e[7]) evFrame(); } }, 300); },
       function () { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; fr.setAttribute("data-k", "live"); fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Event of the Night</p><h3>We\'re having trouble with tonight\'s broadcast.</h3><p class="when">Stay tuned to ' + esc(c.site) + '</p><button class="btn" data-tune style="margin:10px auto 0">Try again</button></div></div>'; if (IS_TV) tvFocus(fr.querySelector("[data-tune]")); });
+  }
+  /* Hidden Rumble test route (2026-11-28, not linked anywhere): #/rumbletest/<embedId>[/<startSecs>][/live]
+     plays a Rumble embed id in the same Rumble container the Event of the Night uses, with a live status readout. */
+  function viewRumbleTest(id, s0, lv) {
+    id = String(id || "").replace(/[^A-Za-z0-9]/g, ""); var start = Math.max(0, +s0 || 0), live = lv === "live" || s0 === "live";
+    setTitle("Rumble test"); nav(""); LV.ch = null;
+    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hidden test</span><h1>Rumble player test</h1><p>Embed id <b>' + esc(id || "(none)") + "</b>" + (live ? " \u00b7 live (no seek)" : " \u00b7 start at " + clock(start)) + '</p></div>' +
+      '<div class="frame" id="lframe" style="border-radius:16px;overflow:hidden;max-width:960px"></div><div class="tools" style="margin-top:12px"><button class="chip" id="rtplay">' + ICON.play.replace("<svg", '<svg width="14" height="14"') + 'Play (tap)</button>' + ctlHtml() + '</div><pre id="rtst" style="white-space:pre-wrap;font-size:12px;color:var(--tx2);margin-top:12px"></pre>' + foot() + "</div>";
+    if (!id) return;
+    function go() { P.mode = "live"; mkRumble($("#lframe"), id, start, live, function () { plog("rumble-test:ended"); }, function () { plog("rumble-test:error"); }); }
+    $("#rtplay").addEventListener("click", function (e) { e.preventDefault(); go(); });
+    go();  // also try without a gesture (Rumble's own play button shows if the browser blocks it)
+    clearInterval(LV.timer);
+    LV.timer = setInterval(function () {
+      var el = $("#rtst"); if (!el) { clearInterval(LV.timer); return; }
+      var a = RB.api, t = null, d = null; try { if (a) { t = a.getCurrentTime(); d = a.getDuration(); } } catch (e) {}
+      el.textContent = "on=" + RB.on + " api=" + !!a + " iframeFallback=" + RB.ifr + " libFail=" + !!RB.libFail + " state=" + pstate() + " muted=" + rbMuted() + " t=" + (t == null ? "-" : Math.round(t)) + " dur=" + (d == null ? "-" : Math.round(d)) + "\n" + P.log.slice(-12).map(function (x) { return x[0] + " " + x[1]; }).join("\n");
+    }, 1000);
   }
   function goLive(id) {  // tap on a channel card / chip: render the channel and start it inside the same gesture
     var h = "#/live/" + id; if (location.hash !== h) history.pushState(null, "", h);
@@ -1165,6 +1267,7 @@
       case "search": viewSearch(r.slice(1).join("/")); break;
       case "w": viewWrestler(+r[1]); break;
       case "live": viewLive(r[1]); break;
+      case "rumbletest": viewRumbleTest(r[1], r[2], r[3]); break;  // hidden: #/rumbletest/<embedId>[/<startSecs>][/live]
       default: viewHome();
     }
     window.scrollTo(0, 0);
