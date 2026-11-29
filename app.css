@@ -424,3 +424,5 @@ html.tv .top .hkd-btn.hkd-hdr.tvnav-focus{outline:3px solid #F2C14E!important;ou
 #rmbw iframe{position:absolute;inset:0;width:100%!important;height:100%!important;border:0}
 .slide .sbg .evart{position:absolute;inset:0;display:grid;place-items:center}
 .slide .sbg .evart img{position:static;width:46%;height:auto;max-height:46%;object-fit:contain;transform:none;filter:drop-shadow(0 1vmin 3vmin #000a);opacity:.9}
+/* 2026-11-28 autoplay pass: the persistent Rumble player is laid out (hidden) while preloaded, so it is ready for a synchronous tune-in */
+.ytdock.rmbpre:not(.rmbon) #rmbw{display:block;visibility:hidden;opacity:0;pointer-events:none}

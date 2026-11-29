@@ -882,58 +882,98 @@
      one tap on it starts it. If embedJS can't load at all (blocked / offline), the plain iframe embed /embed/<id>/?pub=4&autoplay=2
      is used (no seek possible there; it starts from the beginning or the live edge). */
   var RW = document.createElement("div"); RW.id = "rmbw"; dock.insertBefore(RW, dock.querySelector(".netbug"));
-  var RB = { on: false, api: null, tok: 0, wd: null, id: null, ifr: false, onEnd: null, onErr: null };
+  var RB = { on: false, api: null, tok: 0, wd: null, id: null, ifr: false, onEnd: null, onErr: null, pp: null, st: null, live: false, loading: 0, tap: false, ifrAllow: null, msgs: [] };
   P.RB = RB;  // test hook
+  /* 2026-11-28 (autoplay pass): ONE persistent Rumble player (#rmbpp), mirroring the YouTube design. It is created once, ahead of time when a
+     Rumble pick is coming up (preload, hidden) or on the first Rumble tune-in, and is never destroyed: switching away only pauses it and
+     hides #rmbw. A later tune-in drives the already-ready player synchronously inside the tap: mute (iOS) -> loadVideo(id, true) or seek ->
+     play(true). Rumble's docs: play(force) / loadVideo(id, true) on a video we don't own only succeed after the player itself was clicked
+     once, so the very first Rumble item may still need one tap on Rumble's button; every later item in the session then starts on its own.
+     The iframe embed (/embed/<id>/?pub=4&autoplay=2) is still the fallback when embedJS can't load. */
   function rumbleLib(id) {  // Rumble's official loader stub (verbatim pattern from Rumble's embed code, pub u4)
     if (!window.Rumble) !function (r, u, m, b, l, e) { r._Rumble = b, r[b] || (r[b] = function () { (r[b]._ = r[b]._ || []).push(arguments); if (r[b]._.length == 1) { l = u.createElement(m), e = u.getElementsByTagName(m)[0], l.async = 1, l.id = "rumblejs", l.src = "https://rumble.com/embedJS/u4" + (arguments[1].video ? "." + arguments[1].video : "") + "/?url=" + encodeURIComponent(location.href) + "&args=" + encodeURIComponent(JSON.stringify([].slice.apply(arguments))), l.onerror = function () { RB.libFail = 1; }, e.parentNode.insertBefore(l, e); } }); }(window, document, "script", "Rumble");
     return window.Rumble;
   }
+  if (window.MutationObserver) new MutationObserver(function (ms) {  // Rumble's own iframe: make sure it may autoplay inline (and record what embedJS gave it)
+    ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
+      var fs = n.tagName === "IFRAME" ? [n] : n.querySelectorAll ? [].slice.call(n.querySelectorAll("iframe")) : [];
+      fs.forEach(function (f) { var a = f.getAttribute("allow") || ""; if (RB.ifrAllow == null && !f.classList.contains("rmbi")) RB.ifrAllow = a || "(none)"; if (!/autoplay/.test(a)) f.setAttribute("allow", (a ? a + "; " : "") + "autoplay; fullscreen; encrypted-media; picture-in-picture"); if (!f.hasAttribute("allowfullscreen")) f.setAttribute("allowfullscreen", ""); f.setAttribute("playsinline", ""); f.setAttribute("webkit-playsinline", ""); });
+    }); });
+  }).observe(RW, { childList: true, subtree: true });
+  window.addEventListener("blur", function () { setTimeout(function () { var a = document.activeElement; if (RB.on && a && a.tagName === "IFRAME" && RW.contains(a)) { if (!RB.tap) plog("rumble-user-tap"); RB.tap = true; } }, 0); });  // a tap inside Rumble's iframe (best effort)
+  window.addEventListener("message", function (e) { if (/rumble\.com$/.test(String(e.origin).replace(/^https?:\/\//, "")) && RB.msgs.length < 8) { var d = e.data; RB.msgs.push(typeof d === "string" ? d.slice(0, 40) : (d && (d.type || d.event || d.method)) || typeof d); } });
+  function rbIfr() { var x = RW.querySelector(".rmbi"); if (x) x.remove(); RB.ifr = false; }
   function killRumble() {
-    clearTimeout(RB.wd); RB.wd = null; RB.tok++;
-    if (RB.api) { try { RB.api.off("videoEnd"); RB.api.off("loadVideo"); } catch (e) {} try { RB.api.pause(); } catch (e) {} }
-    if (RB.on || RW.firstChild) RW.innerHTML = "";  // drops the Rumble iframe = stops it for sure
+    clearTimeout(RB.wd); RB.wd = null; RB.tok++; RB.loading = 0;
+    if (RB.api) { try { RB.api.pause(); } catch (e) {} }
+    if (RB.ifr || RW.querySelector(".rmbi")) rbIfr();  // drops a fallback iframe = stops it for sure; the persistent player stays (paused, hidden)
     RB.on = false; RB.api = null; RB.id = null; RB.ifr = false; RB.onEnd = RB.onErr = null; dock.classList.remove("rmbon");
   }
   function rbState() { if (!RB.api) return RB.ifr ? 1 : 3; try { return RB.api.getPaused() ? 2 : 1; } catch (e) { return 3; } }
   function rbMuted() { try { return !!(RB.api && RB.api.getMuted()); } catch (e) { return false; } }
+  function rbSeek(api, tol) { if (RB.live) return; var s0 = RB.st ? RB.st() : 0; if (s0 > 2) { try { if (Math.abs((api.getCurrentTime() || 0) - s0) > (tol || 8)) api.setCurrentTime(s0); } catch (e) {} } }
+  function rbPP(id, auto) {  // the one persistent player; cb queue until its api answers
+    if (RB.pp) return RB.pp;
+    var pp = RB.pp = { api: null, id: id, q: [] }, d = document.createElement("div"); d.id = "rmbpp"; d.className = "rmbp"; RW.insertBefore(d, RW.firstChild);
+    dock.classList.add("rmbpre"); plog("rumble-pp:" + id + (auto ? ":auto" : ":pre"));
+    try {
+      rumbleLib(id)("play", { video: id, div: "rmbpp", autoplay: auto ? 2 : 0, rel: 0, api: function (api) {
+        if (pp.api) return; pp.api = api; plog("rumble-pp-ready");
+        try { api.on("videoEnd", function () { if (RB.on && RB.api === api && RB.onEnd) RB.onEnd(); }); } catch (e) {}
+        try { api.on("loadVideo", function () { try { var cv = api.getCurrentVideo(); if (cv && cv.id) pp.id = cv.id; } catch (e) {} if (RB.on && RB.api === api && RB.loading === RB.tok) { RB.loading = 0; rbGo(api, "loaded"); } }); } catch (e) {}
+        try { api.on("play", function () { if (!RB.on || RB.api !== api) return; rbSeek(api, 20); ctlSync(); }); api.on("pause", ctlSync); api.on("mute", function () { ctlSync(); }); } catch (e) {}
+        var q = pp.q; pp.q = []; q.forEach(function (f) { f(api); });
+      } });
+    } catch (e) { RB.libFail = 1; }
+    return pp;
+  }
+  function rbGo(api, why) {  // mute as needed, seek to the shared offset, force play; then the muted-fallback watchdog
+    if (!RB.on || RB.api !== api) return; var tok = RB.tok;
+    try { if ((IS_IOS && !P.soundOK) || P.userMuted) api.mute(); else api.unmute(); } catch (e) {}
+    rbSeek(api); try { api.play(true); } catch (e) {}
+    plog("rumble-go:" + why);
+    clearTimeout(RB.wd);
+    RB.wd = setTimeout(function () {
+      if (RB.tok !== tok) return;
+      if (rbState() === 1) { unmuteBtn(rbMuted()); ctlSync(); return; }
+      plog("rumble-fallback-muted"); try { api.mute(); api.play(true); } catch (e) {} P.fellBack = true; unmuteBtn(true);
+      RB.wd = setTimeout(function () { if (RB.tok !== tok) return; if (rbState() !== 1) plog("rumble-needs-tap"); else rbSeek(api, 20); ctlSync(); }, 2500);  // Rumble's own play button is on screen
+    }, 1800);
+  }
+  function rumblePreload() {  // a Rumble pick on air now or within 6 h: create the persistent player now (hidden), so a tune-in is synchronous
+    if (RB.pp || RB.libFail || typeof CH === "undefined" || !CH) return !!(typeof CH !== "undefined" && CH);
+    var t = Date.now() / 1000, hit = null;
+    CH.forEach(function (c) { (c.events || []).forEach(function (e) { if (!hit && evRumble(e) && e[1] && e[0] - 21600 <= t && t < e[0] + e[3]) hit = e; }); });
+    if (hit && !/^#\/rumbletest\//.test(location.hash)) rbPP(hit[1], false);
+    return true;
+  }
+  (function pre(n) { setTimeout(function () { if (!rumblePreload() && n < 12) pre(n + 1); }, n ? 1500 : 3000); })(0);
   function mkRumble(el, id, start, live, onEnd, onErr) {
     clearInterval(P.tick); clearTimeout(P.wd); P.want = null; try { if (P.player && P.ready) P.player.stopVideo(); } catch (e) {}  // pause the inactive YouTube player
     killHls(); killRumble(); unmuteBtn(false);
     P.onEnd = null; P.onErr = null; P.fellBack = false;
     var tok = ++RB.tok, st = function () { return live ? 0 : Math.max(0, Math.floor((typeof start === "function" ? start() : start) || 0)); };
-    RB.on = true; RB.id = id; RB.onEnd = onEnd; RB.onErr = onErr; P.want = { rumble: id, id: "rumble:" + id, start: st() };
+    RB.on = true; RB.id = id; RB.onEnd = onEnd; RB.onErr = onErr; RB.st = st; RB.live = !!live; RB.tap = false; P.want = { rumble: id, id: "rumble:" + id, start: st() };
     showDock(el); dock.classList.add("rmbon");
-    var did = "rmbp" + tok; RW.innerHTML = '<div id="' + did + '" class="rmbp"></div>';
     plog("rumble:" + id + "@" + P.want.start + (live ? ":live" : ""));
     function iframeFallback(why) {  // official iframe embed: no API, so no seek / end event (starts at 0 or the live edge)
       if (RB.tok !== tok) return; plog("rumble-iframe:" + why); RB.api = null; RB.ifr = true;
-      RW.innerHTML = '<iframe class="rmbi" src="https://rumble.com/embed/' + encodeURIComponent(id) + '/?pub=4&autoplay=2" title="Video player" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>';
+      var x = RW.querySelector(".rmbi"); if (x) x.remove();
+      RW.insertAdjacentHTML("beforeend", '<iframe class="rmbi" src="https://rumble.com/embed/' + encodeURIComponent(id) + '/?pub=4&autoplay=2" title="Video player" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen playsinline></iframe>');
       ctlSync();
     }
-    function begin(api) {
-      if (RB.tok !== tok) return; RB.api = api; plog("rumble-api");
-      try { api.on("videoEnd", function () { if (RB.tok === tok && RB.onEnd) RB.onEnd(); }); } catch (e) {}
-      var started = false;
-      function go() {
-        if (RB.tok !== tok || started) return; started = true;
-        try { if ((IS_IOS && !P.soundOK) || P.userMuted) api.mute(); else api.unmute(); } catch (e) {}
-        var s0 = st(); if (s0 > 2) { try { api.setCurrentTime(s0); } catch (e) {} }  // VOD: same offset everyone else is at
-        try { api.play(true); } catch (e) {}
-        RB.wd = setTimeout(function () {
-          if (RB.tok !== tok) return;
-          if (rbState() === 1) { unmuteBtn(rbMuted()); ctlSync(); return; }
-          plog("rumble-fallback-muted"); try { api.mute(); api.play(true); } catch (e) {} P.fellBack = true; unmuteBtn(true);
-          RB.wd = setTimeout(function () { if (RB.tok !== tok) return; if (rbState() !== 1) plog("rumble-needs-tap"); else if (!live) { var s1 = st(); try { if (Math.abs(api.getCurrentTime() - s1) > 20) api.setCurrentTime(s1); } catch (e) {} } ctlSync(); }, 2500);  // Rumble's own play button is on screen
-        }, 1800);
-      }
-      try { api.on("loadVideo", go); } catch (e) {}
-      setTimeout(go, 1200);  // loadVideo may have fired before the listener was attached
-      try { api.on("play", function () { if (RB.tok !== tok) return; if (!live) { var s1 = st(); try { if (Math.abs(api.getCurrentTime() - s1) > 20) api.setCurrentTime(s1); } catch (e) {} } ctlSync(); }); api.on("pause", ctlSync); api.on("mute", function () { ctlSync(); }); } catch (e) {}
+    if (RB.libFail) return iframeFallback("lib");
+    var pp = RB.pp;
+    function use(api) {
+      if (RB.tok !== tok || RB.ifr) return; RB.api = api;
+      if (pp.id === id) { plog("rumble-api:same"); rbGo(api, "same"); }
+      else { plog("rumble-api:load"); RB.loading = tok; try { if ((IS_IOS && !P.soundOK) || P.userMuted) api.mute(); api.loadVideo(id, true); } catch (e) {} pp.id = id;
+        RB.wd = setTimeout(function () { if (RB.tok === tok && RB.loading === tok) { RB.loading = 0; rbGo(api, "load-timeout"); } }, 2500); }  // loadVideo event never came
     }
-    try {
-      rumbleLib(id)("play", { video: id, div: did, autoplay: 2, rel: 0, api: begin });
-    } catch (e) { return iframeFallback("throw"); }
-    RB.wd = setTimeout(function () { if (RB.tok === tok && !RB.api) iframeFallback(RB.libFail ? "lib" : "timeout"); }, 9000);  // embedJS blocked / never answered
+    if (pp && pp.api) return use(pp.api);  // synchronous: still inside the tap, like YouTube's loadVideoById + playVideo
+    if (!pp) { pp = rbPP(id, true); if (RB.libFail) return iframeFallback("throw"); }
+    pp.q.push(use);
+    clearTimeout(RB.wd); RB.wd = setTimeout(function () { if (RB.tok === tok && !RB.api) iframeFallback(RB.libFail ? "lib" : "timeout"); }, 9000);  // embedJS blocked / never answered
   }
   function rumbleUnmute() {
     P.userMuted = false; var a = RB.api; if (!a) { unmuteBtn(false); return; }
@@ -1106,22 +1146,47 @@
       function () { setTimeout(function () { if (P.mode === "live") { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; liveInfo(); if (evNow(c) && !e[7]) tuneEvent(); else if (e[7]) evFrame(); } }, 300); },
       function () { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; fr.setAttribute("data-k", "live"); fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Event of the Night</p><h3>We\'re having trouble with tonight\'s broadcast.</h3><p class="when">Stay tuned to ' + esc(c.site) + '</p><button class="btn" data-tune style="margin:10px auto 0">Try again</button></div></div>'; if (IS_TV) tvFocus(fr.querySelector("[data-tune]")); });
   }
-  /* Hidden Rumble test route (2026-11-28, not linked anywhere): #/rumbletest/<embedId>[/<startSecs>][/live]
-     plays a Rumble embed id in the same Rumble container the Event of the Night uses, with a live status readout. */
-  function viewRumbleTest(id, s0, lv) {
-    id = String(id || "").replace(/[^A-Za-z0-9]/g, ""); var start = Math.max(0, +s0 || 0), live = lv === "live" || s0 === "live";
+  /* Hidden Rumble test route (2026-11-28, not linked anywhere): #/rumbletest/<embedId>[/<startSecs>|/live][/tap|/ifr]
+     plays a Rumble embed id in the same Rumble container the Event of the Night uses, with a live status readout.
+     default: starts on arrival (no tap at all) · /tap: preloads the persistent player hidden, then waits for "Play (tap)" (= the tune-in tap)
+     · /ifr: the plain iframe embed with autoplay=2 (no API: autoplay can only be judged by eye). The top line says whether playback started
+     without a tap on Rumble's own play button (autoplayed=true/false) and whether it is muted. */
+  function viewRumbleTest(id, segs) {
+    id = String(id || "").replace(/[^A-Za-z0-9]/g, ""); segs = segs || [];
+    var start = 0, live = false, mode = "arrive";
+    segs.forEach(function (x) { if (x === "live") live = true; else if (x === "tap") mode = "tap"; else if (x === "ifr") mode = "ifr"; else if (/^\d+$/.test(x)) start = +x; });
     setTitle("Rumble test"); nav(""); LV.ch = null;
-    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hidden test</span><h1>Rumble player test</h1><p>Embed id <b>' + esc(id || "(none)") + "</b>" + (live ? " \u00b7 live (no seek)" : " \u00b7 start at " + clock(start)) + '</p></div>' +
+    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hidden test</span><h1>Rumble player test</h1><p>Embed id <b>' + esc(id || "(none)") + "</b>" + (live ? " \u00b7 live (no seek)" : " \u00b7 start at " + clock(start)) + " \u00b7 mode <b>" + mode + "</b>" + '</p></div>' +
+      '<p id="rtbig" style="font-size:17px;font-weight:800;margin:0 0 10px">\u2026</p>' +
       '<div class="frame" id="lframe" style="border-radius:16px;overflow:hidden;max-width:960px"></div><div class="tools" style="margin-top:12px"><button class="chip" id="rtplay">' + ICON.play.replace("<svg", '<svg width="14" height="14"') + 'Play (tap)</button>' + ctlHtml() + '</div><pre id="rtst" style="white-space:pre-wrap;font-size:12px;color:var(--tx2);margin-top:12px"></pre>' + foot() + "</div>";
     if (!id) return;
-    function go() { P.mode = "live"; mkRumble($("#lframe"), id, start, live, function () { plog("rumble-test:ended"); }, function () { plog("rumble-test:error"); }); }
-    $("#rtplay").addEventListener("click", function (e) { e.preventDefault(); go(); });
-    go();  // also try without a gesture (Rumble's own play button shows if the browser blocks it)
+    var T = { t0: 0, by: "", started: null, auto: null, lastT: null, n: 0 };
+    function go(by) {
+      T.t0 = Date.now(); T.by = by; T.started = null; T.auto = null; T.lastT = null; T.n = 0; P.mode = "live";
+      if (mode === "ifr") {  // plain iframe embed, Rumble's own autoplay=2 (no API)
+        killHls(); killRumble(); unmuteBtn(false); RB.on = true; RB.id = id; RB.ifr = true; RB.tap = false; P.want = { rumble: id, id: "rumble:" + id, start: start };
+        showDock($("#lframe")); dock.classList.add("rmbon"); plog("rumble-iframe:test");
+        RW.insertAdjacentHTML("beforeend", '<iframe class="rmbi" src="https://rumble.com/embed/' + encodeURIComponent(id) + '/?pub=4&autoplay=2' + (start && !live ? "&start=" + start + "&t=" + start : "") + '" title="Video player" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen playsinline></iframe>');
+        return;
+      }
+      mkRumble($("#lframe"), id, start, live, function () { plog("rumble-test:ended"); }, function () { plog("rumble-test:error"); });
+    }
+    $("#rtplay").addEventListener("click", function (e) { e.preventDefault(); go("tap"); });
+    if (mode === "tap") { if (!RB.libFail) rbPP(id, false); plog("rumble-test:waiting-for-tap"); }
+    else go("arrive");  // no gesture at all: the "arriving on a Rumble item" case
     clearInterval(LV.timer);
     LV.timer = setInterval(function () {
-      var el = $("#rtst"); if (!el) { clearInterval(LV.timer); return; }
-      var a = RB.api, t = null, d = null; try { if (a) { t = a.getCurrentTime(); d = a.getDuration(); } } catch (e) {}
-      el.textContent = "on=" + RB.on + " api=" + !!a + " iframeFallback=" + RB.ifr + " libFail=" + !!RB.libFail + " state=" + pstate() + " muted=" + rbMuted() + " t=" + (t == null ? "-" : Math.round(t)) + " dur=" + (d == null ? "-" : Math.round(d)) + "\n" + P.log.slice(-12).map(function (x) { return x[0] + " " + x[1]; }).join("\n");
+      var el = $("#rtst"), big = $("#rtbig"); if (!el) { clearInterval(LV.timer); return; }
+      var a = RB.api, t = null, d = null, pz = null; try { if (a) { t = a.getCurrentTime(); d = a.getDuration(); pz = a.getPaused(); } } catch (e) {}
+      if (a && T.t0 && T.started == null && pz === false && t != null && T.lastT != null && t > T.lastT + 0.2) { T.started = Math.round((Date.now() - T.t0) / 100) / 10; T.auto = !RB.tap; plog("rumble-test:started" + (RB.tap ? ":after-rumble-tap" : ":no-rumble-tap")); }
+      if (t != null) T.lastT = t;
+      var m = rbMuted(), line;
+      if (!T.t0) line = "Waiting: tap \u201cPlay (tap)\u201d (player preloaded=" + !!(RB.pp && RB.pp.api) + ")";
+      else if (RB.ifr && !a) line = "autoplayed=unknown (iframe mode / fallback, no API: judge by eye) \u00b7 via=" + T.by;
+      else if (T.started != null) line = "autoplayed=" + T.auto + " \u00b7 muted=" + m + " \u00b7 started " + T.started + "s after " + T.by + (T.auto ? "" : " (after a tap on Rumble\u2019s player)");
+      else line = "autoplayed=false (not started yet, " + Math.round((Date.now() - T.t0) / 1000) + "s after " + T.by + ") \u00b7 muted=" + m;
+      big.textContent = line; big.style.color = T.auto ? "#3ddc84" : T.started != null ? "#ffb02e" : "";
+      el.textContent = "on=" + RB.on + " api=" + !!a + " persistent=" + !!(RB.pp && RB.pp.api) + " iframeFallback=" + RB.ifr + " libFail=" + !!RB.libFail + " state=" + pstate() + " paused=" + pz + " muted=" + m + " t=" + (t == null ? "-" : Math.round(t)) + " dur=" + (d == null ? "-" : Math.round(d)) + " rumbleTap=" + RB.tap + " soundOK=" + !!P.soundOK + " ios=" + IS_IOS + "\nrumble iframe allow (as embedJS made it)=" + RB.ifrAllow + "  msgs=" + RB.msgs.join(",") + "\n" + P.log.slice(-12).map(function (x) { return x[0] + " " + x[1]; }).join("\n");
     }, 1000);
   }
   function goLive(id) {  // tap on a channel card / chip: render the channel and start it inside the same gesture
@@ -1267,7 +1332,7 @@
       case "search": viewSearch(r.slice(1).join("/")); break;
       case "w": viewWrestler(+r[1]); break;
       case "live": viewLive(r[1]); break;
-      case "rumbletest": viewRumbleTest(r[1], r[2], r[3]); break;  // hidden: #/rumbletest/<embedId>[/<startSecs>][/live]
+      case "rumbletest": viewRumbleTest(r[1], r.slice(2)); break;  // hidden: #/rumbletest/<embedId>[/<startSecs>][/live]
       default: viewHome();
     }
     window.scrollTo(0, 0);
