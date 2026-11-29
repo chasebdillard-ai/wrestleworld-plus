@@ -351,6 +351,26 @@
       (signedIn() ? '<form class="chatf"><input maxlength="300" placeholder="Say something…" aria-label="Chat message" enterkeyhint="send"><button class="btn go" type="submit">Send</button></form><div class="err" role="alert"></div>'
         : '<div class="unl small"><b>Sign up free to chat</b><p>Anyone can read. Members can post.</p><div class="acts"><a class="btn" href="#/account" data-auth="up">Sign up free</a><a class="btn gh" href="#/account" data-auth="in">Sign in</a></div></div>') + "</section>";
   }
+  /* Live viewer count for Event of the Night (2026-11-29): Supabase Realtime presence on the shared project, publishable key only, no table. */
+  var VW = { ch: null, client: null, chan: null, n: 0, id: "v" + Math.random().toString(36).slice(2, 10) };
+  function vwLib() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve();
+    return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "supabase.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  function vwPaint() { var el = $("#lviewers"); if (el) { el.hidden = VW.n < 1; el.innerHTML = '<i class="dot"></i>' + VW.n.toLocaleString("en-US") + (VW.n === 1 ? " viewer" : " viewers") + " watching"; } }
+  function vwJoin(c) {
+    if (!c || c.id !== "ww-eotn") { vwLeave(); return; }
+    if (VW.chan) { vwPaint(); return; }
+    vwLib().then(function () {
+      if (!VW.client) VW.client = window.supabase.createClient(SB, SBK, { auth: { persistSession: false, autoRefreshToken: false } });
+      if (VW.chan || !LV.ch || LV.ch.id !== "ww-eotn") return;
+      var ch = VW.client.channel("ww-eotn-viewers", { config: { presence: { key: VW.id } } }); VW.chan = ch;
+      ch.on("presence", { event: "sync" }, function () { VW.n = Object.keys(ch.presenceState()).length; vwPaint(); })
+        .subscribe(function (st) { if (st === "SUBSCRIBED") ch.track({ at: Date.now() }); });
+    }).catch(function () {});
+  }
+  function vwLeave() { if (VW.chan) { try { VW.chan.untrack(); VW.client.removeChannel(VW.chan); } catch (e) {} VW.chan = null; VW.n = 0; } }
+  window.addEventListener("hashchange", function () { if (location.hash.indexOf("#/live/ww-eotn") !== 0) vwLeave(); });
   function chatStart(c) {
     clearInterval(CHAT.t); CHAT.key = "live:" + c.id; CHAT.last = {};
     var box = $("#lchat"); if (!box) return;
@@ -1059,10 +1079,10 @@
     var c = chById(id || LS.get("ww_ch", "wwenet")); LS.set("ww_ch", c.id); LV.ch = c;
     if (id && id !== c.id && location.hash.indexOf("#/live/") === 0) history.replaceState(history.state, "", "#/live/" + c.id);  // old channel link -> its new channel
     setTitle(c.name); nav("live");
-    app.innerHTML = '<div class="wrap"><div class="lv-h"><span class="kick">● Live 24/7</span></div><div class="rail chips chsw">' + CH.map(function (x) { return '<a class="chip' + (x.id === c.id ? " on" : "") + '" href="#/live/' + x.id + '" data-ch="' + x.id + '">' + esc(x.name) + "</a>"; }).join("") + '</div>' +
+    app.innerHTML = '<div class="wrap"><div class="lv-h"><span class="kick">● Live 24/7</span><span class="vwr" id="lviewers" hidden></span></div><div class="rail chips chsw">' + CH.map(function (x) { return '<a class="chip' + (x.id === c.id ? " on" : "") + '" href="#/live/' + x.id + '" data-ch="' + x.id + '">' + esc(x.name) + "</a>"; }).join("") + '</div>' +
       '<div class="lvgrid" style="margin-top:14px"><div><div class="frame" id="lframe" style="border-radius:16px;overflow:hidden"><div class="tune"><button data-tune>' + "<span>" + ICON.play + "</span>Tune in to " + esc(c.name) + '</button></div></div><div class="lvctl">' + ctlHtml() + '</div><div class="lv-now" id="lnow"></div></div><div><div class="guide" id="lguide"></div>' + chatHtml(c) + '</div></div><p style="color:var(--tx3);font-size:12.5px;margin-top:16px">' + esc(c.desc) + " Schedule is computed from the clock, so it is the same on every device.</p>" + foot() + "</div>";
     if (c.events) { LV.evId = null; evFrame(); }
-    chatStart(c); liveInfo(); ctlSync(); clearInterval(LV.timer); LV.timer = setInterval(liveInfo, c.events ? 1000 : 5000);
+    chatStart(c); vwJoin(c); liveInfo(); ctlSync(); clearInterval(LV.timer); LV.timer = setInterval(liveInfo, c.events ? 1000 : 5000);
   }
   function evFrame() {  // not playing: tune button when the event is on the air, otherwise the branded "Coming" slate with countdown
     var c = LV.ch, fr = $("#lframe"); if (!c || !fr || P.mode === "live") return;

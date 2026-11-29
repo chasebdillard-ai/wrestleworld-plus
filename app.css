@@ -426,3 +426,6 @@ html.tv .top .hkd-btn.hkd-hdr.tvnav-focus{outline:3px solid #F2C14E!important;ou
 .slide .sbg .evart img{position:static;width:46%;height:auto;max-height:46%;object-fit:contain;transform:none;filter:drop-shadow(0 1vmin 3vmin #000a);opacity:.9}
 /* 2026-11-28 autoplay pass: the persistent Rumble player is laid out (hidden) while preloaded, so it is ready for a synchronous tune-in */
 .ytdock.rmbpre:not(.rmbon) #rmbw{display:block;visibility:hidden;opacity:0;pointer-events:none}
+
+/* EOTN live viewer count (2026-11-29) */
+.lv-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.vwr{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;background:#c8102e;color:#fff;padding:6px 12px;border-radius:999px}.vwr .dot{width:8px;height:8px;border-radius:50%;background:#fff;display:inline-block;animation:vwp 1.4s infinite}@keyframes vwp{50%{opacity:.3}}
