@@ -301,7 +301,8 @@
       return;
     }
     var up = mode !== "in";
-    app.innerHTML = '<div class="wrap"><form class="authf" novalidate><span class="kick">' + (M.msg ? "Members only · " + esc(M.msg) : "WrestleWorld+ members") + "</span><h1>" + (up ? "Sign up free" : "Sign in") + "</h1><p>" +
+    var tvl = IS_TV ? '<a class="btn go tvlbtn" href="#/tvlink">Sign in with your phone (no typing)</a><p class="tvlor">or use the form below</p>' : "";
+    app.innerHTML = '<div class="wrap">' + (IS_TV ? '<div class="authf">' + tvl + '</div>' : "") + '<form class="authf" novalidate><span class="kick">' + (M.msg ? "Members only · " + esc(M.msg) : "WrestleWorld+ members") + "</span><h1>" + (up ? "Sign up free" : "Sign in") + "</h1><p>" +
       (up ? "Unlock Continue Watching, Watch Later and live chat on every channel. Free, no card." : "Welcome back. Your WWE Unlimited, TNA Stream or Blockbuster+ account works here too.") + "</p>" +
       (up ? '<label for="au-name">Display name</label><input id="au-name" autocomplete="nickname" maxlength="40">' : "") +
       '<label for="au-id">Email or phone number</label><input id="au-id" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required>' +
@@ -330,6 +331,16 @@
       }, function (e) { err.textContent = friendly(e); go.disabled = false; go.textContent = up ? "Create free account" : "Sign in"; });
     });
     if (IS_TV) setTimeout(function () { tvFocus($("input", f)); }, 60);
+  }
+  /* --- TV sign-in with your phone (2026-11-30, tvlogin.js shared with Cable): QR + code on the TV, the viewer signs in on /cable/link/?app=ww --- */
+  function viewTvLink() {
+    setTitle("Sign in with your phone"); nav("");
+    if (signedIn()) { location.replace("#/account"); return; }
+    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">WrestleWorld+ members</span><h1>Sign in with your phone</h1><p>No typing with the remote.</p></div><div class="tvlbox"></div><div class="acts"><button class="btn gh" data-tvlnew>Get a new code</button><a class="btn gh" href="#/account" data-auth="in">Use the form instead</a></div>' + foot() + "</div>";
+    var el = $(".tvlbox"), nb = $("[data-tvlnew]");
+    if (nb) nb.addEventListener("click", function () { if (window.CableTVLogin) window.CableTVLogin.newCode(); });
+    function go() { window.CableTVLogin.mount(el, { app: "ww", qr: "qrcode.js", onDone: function () { mcheck(); var to = M.after && M.after !== "#/account" && M.after !== "#/tvlink" ? M.after : "#/"; M.after = null; msync().then(function () { location.hash = to; }, function () { location.hash = to; }); } }); }
+    if (window.CableTVLogin) go(); else { var sc = document.createElement("script"); sc.src = "tvlogin.js?v=" + (window.WW_VER || "1"); sc.onload = go; document.head.appendChild(sc); }
   }
   function signOut() {
     var s = msess();
@@ -1346,6 +1357,7 @@
       case "reed": viewReed(); break;
       case "later": viewLater(); break;
       case "account": viewAccount(M.mode); M.mode = null; break;
+      case "tvlink": viewTvLink(); break;
       case "b": viewHub(r[1], r[2]); break;
       case "s": viewSeries(+r[1]); break;
       case "y": viewYear(r[1], r[2]); break;
