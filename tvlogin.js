@@ -19,7 +19,7 @@
   function post(topic, obj) { return fetch(NTFY + topic + "?cache=no", { method: "POST", body: JSON.stringify(obj), mode: "cors", credentials: "omit" }); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function dev() { var ua = navigator.userAgent; if (/AFT[A-Z]/.test(ua)) return "Fire TV"; if (/GoogleTV|Google TV|Chromecast|CrKey/i.test(ua)) return "Google TV"; if (/Android TV|BRAVIA|SHIELD/i.test(ua)) return "Android TV"; if (/Tizen|Web0S|SMART-TV|SmartTV/i.test(ua)) return "Smart TV"; return "TV"; }
-  function linkUrl(app) { return location.origin + "/cable/link/" + (app === "ww" ? "?app=ww" : ""); }
+  function linkUrl(app) { return location.origin + (app === "ww" ? "/wrestleworld-plus/link/" : "/cable/link/"); }  // 2026-12-01: WrestleWorld+ has its own branded copy of the phone page (same protocol)
   function shortUrl(app) { return location.host + (app === "ww" ? "/wrestleworld-plus/link" : "/cable/link"); }
   function css() {
     if (D.getElementById("tvl-css")) return;

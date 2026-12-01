@@ -128,7 +128,7 @@
     return wrap ? { h: "That\u2019s a wrap for tonight", p: "The next Event of the Night will be announced soon" }
                 : { h: "No event tonight", p: "Event of the Night usually airs at 8:00 PM ET \u00b7 next pick coming soon" };
   }
-  function evMetaLogo(c, e) { var p = evPromo(e); return p ? blogo(p).replace("<img", '<img style="height:18px;width:auto;max-width:70px;object-fit:contain"') : blogo(c.brand).replace("<img", '<img style="height:26px;width:auto;max-width:110px;object-fit:contain"'); }
+  function evMetaLogo(c, e) { var p = evPromo(e); return p ? blogo(p).replace("<img", '<img style="height:1.125rem;width:auto;max-width:4.375rem;object-fit:contain"') : blogo(c.brand).replace("<img", '<img style="height:1.625rem;width:auto;max-width:6.875rem;object-fit:contain"'); }
   function evTitle(e) { return e[4] || String(e[2]).replace(/\s+\u00b7\s+Part\s.*$/, ""); }
   function evSub(e) { return e[4] && !e[5] ? e[2] : e[5]; }
   function evPoster(e) { return e[9] ? e[9] : evRumble(e) ? "" : "https://i.ytimg.com/vi/" + e[1] + "/hqdefault.jpg"; }  // [9] thumb from the schedule wins; Rumble without one: brand art only
@@ -522,9 +522,10 @@
     setTitle(""); nav("home");
     var rnd = seed(dayseed()), h = "";
     var total = V.length, hrs = Math.round(V.reduce(function (a, v) { return a + v[2]; }, 0) / 3600);
-    h += '<div class="wrap">' + carHtml() + '<section class="hero"><div class="glow"></div><img class="hlogo" src="logo.svg" alt="WrestleWorld+" width="895" height="180"><span class="kick">' + ORDER.length + ' promotions · one place</span><h1>Every promotion.<br><span>Every era.</span></h1><p>Free, official full matches, shows and pay-per-views from WWE to NJPW — organized by name and year, searchable by wrestler, with 24/7 channels plus the WrestleWorld+ Event of the Night, one hand-picked full event every night.</p>' +
-      '<div class="stats"><div><b>' + total.toLocaleString() + "</b>videos</div><div><b>" + hrs.toLocaleString() + "</b>hours</div><div><b>" + WR.length.toLocaleString() + "</b>wrestlers indexed</div></div></section>";
-    h += '<section class="sec"><div class="sh"><div><h2>Live now</h2><p>24/7 channels — everyone sees the same thing at the same time.</p></div><a class="more" href="#/live">Guide</a></div><div class="rail" id="liverail">' + CH.map(liveCard).join("") + "</div></section>";
+    // 2026-12-01 redesign: full-bleed billboard carousel first, then a compact intro strip (no second logo; the header carries it)
+    h += carHtml() + '<div class="wrap">' + '<section class="sec sec-live"><div class="sh"><div><h2>Live now</h2><p>24/7 channels. Everyone sees the same thing at the same time.</p></div><a class="more" href="#/live">Guide</a></div><div class="rail" id="liverail">' + CH.map(liveCard).join("") + "</div></section>" + '<section class="hero"><div><span class="kick">' + ORDER.length + ' promotions · one place</span><h1>Every promotion. <span>Every era.</span></h1><p>Free, official full matches, shows and pay-per-views from WWE to NJPW, organized by name and year, searchable by wrestler, with 24/7 channels and the WrestleWorld+ Event of the Night.</p></div>' +
+      '<div class="stats"><div><b>' + total.toLocaleString() + "</b>videos</div><div><b>" + hrs.toLocaleString() + "</b>hours</div><div><b>" + WR.length.toLocaleString() + "</b>wrestlers</div></div></section>";
+
     var cw = cwAll(), ids = Object.keys(cw).filter(function (id) { return IDX[id] != null; }).sort(function (a, b) { return cw[b].at - cw[a].at; }).slice(0, 15).map(function (id) { return IDX[id]; });
     var nw = newest(15), qnw = queue(nw);
     var newRow = '<section class="sec" id="newrow"><div class="sh"><div><h2>Recently Added</h2><p>The newest full shows and matches across every promotion.</p></div><a class="more" href="#/new">See all</a></div><div class="rail">' + nw.map(function (i) { return card(i, qnw); }).join("") + "</div></section>";
@@ -549,7 +550,7 @@
   }
   function ptile(b) {
     var x = B[b], n = BY_BRAND[b].length;
-    return '<a class="pt" href="#/b/' + b + '" style="background:' + x.bg + ";" + bvars(b) + '"><div class="lg">' + blogo(b) + '</div><div class="nm"><b>' + esc(x.name) + "</b><span>" + n.toLocaleString() + "</span></div></a>";
+    return '<a class="pt" href="#/b/' + b + '" style="' + bvars(b) + '" aria-label="' + esc(x.full || x.name) + " hub, " + n.toLocaleString() + ' videos"><div class="lg">' + blogo(b) + '</div><div class="nm"><b>' + esc(x.name) + "</b><span>" + n.toLocaleString() + "</span></div></a>";
   }
   function wchip(k) { var w = WR[k]; return '<a class="wchip" href="#/w/' + k + '"><i>' + esc(w[0].replace(/^the /i, "").charAt(0).toUpperCase()) + "</i><b>" + esc(w[0]) + "</b><small>" + w[1].length + "</small></a>"; }
   function findSeries(b, name) { var l = SERIES_BY_BRAND[b] || []; for (var k = 0; k < l.length; k++) if (S[l[k]][1] === name) return l[k]; return null; }
@@ -557,7 +558,7 @@
 
   function viewPromotions() {
     setTitle("Promotions"); nav("promos");
-    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hubs</span><h1>Promotions</h1><p>' + ORDER.length + ' promotions, each with its own hub. Inside: events and shows by name, then by year.</p></div><div class="pg-grid" style="margin-top:14px">' + ORDER.map(ptile).join("") + "</div>" + foot() + "</div>";
+    app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hubs</span><h1>Promotions</h1><p>' + ORDER.length + ' promotions, each with its own hub. Inside: events and shows by name, then by year.</p></div><div class="pg-grid" style="margin-top:0.875rem">' + ORDER.map(ptile).join("") + "</div>" + foot() + "</div>";
   }
 
   function hubHead(b) {
@@ -606,7 +607,7 @@
     var years = {}; vids.forEach(function (i) { var y = V[i][4] || 0; (years[y] = years[y] || []).push(i); });
     var ys = Object.keys(years).map(Number).sort(function (a, c) { return desc ? (c || -1) - (a || -1) : (a || 1e5) - (c || 1e5); });
     var q = queue(vids.slice().sort(function (a, c) { return (V[a][4] || 1e5) - (V[c][4] || 1e5) || (V[a][5] || "9") .localeCompare(V[c][5] || "9"); }));
-    var h = '<div class="hub" style="' + bvars(b) + '"><header class="hh" style="' + bvars(b) + ';padding:16px 0 16px"><div class="pat" style="background:' + x.pat + '"></div><div class="wrap"><a class="crumb" href="#/b/' + b + '" style="display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#ffffffcc">' + ICON.back.replace("<svg", '<svg width="18" height="18"') + '<img src="' + x.logo + '" alt="" style="height:26px;width:auto;max-width:110px;object-fit:contain"></a><h1>' + esc(s[1]) + '</h1><p class="tl">' + s[3].toLocaleString() + " videos · " + yr(s) + " · " + ({ ppv: "Pay-per-view / premium event", special: "Special event", tv: "Weekly show", more: "Collection" }[s[2]]) + "</p></div></header>";
+    var h = '<div class="hub" style="' + bvars(b) + '"><header class="hh" style="' + bvars(b) + ';padding:1rem 0 1rem"><div class="pat" style="background:' + x.pat + '"></div><div class="wrap"><a class="crumb" href="#/b/' + b + '" style="display:inline-flex;align-items:center;gap:0.5rem;font-weight:700;font-size:0.8125rem;color:#ffffffcc">' + ICON.back.replace("<svg", '<svg width="18" height="18"') + '<img src="' + x.logo + '" alt="" style="height:1.625rem;width:auto;max-width:6.875rem;object-fit:contain"></a><h1>' + esc(s[1]) + '</h1><p class="tl">' + s[3].toLocaleString() + " videos · " + yr(s) + " · " + ({ ppv: "Pay-per-view / premium event", special: "Special event", tv: "Weekly show", more: "Collection" }[s[2]]) + "</p></div></header>";
     h += '<div class="yjump"><div class="wrap"><div class="rail chips">' + ys.map(function (y) { return '<a class="chip" href="#" data-jump="y' + y + '">' + (y || "Undated") + " <small>" + years[y].length + "</small></a>"; }).join("") + "</div></div></div>";
     h += '<div class="wrap"><div class="tools">' + ["all", "e", "p", "m", "s"].filter(function (k) { return k === "all" || kinds[k]; }).map(function (k) {
       return '<a class="chip' + (k === kindF ? " on" : "") + '" href="#" data-kind="' + k + '">' + (k === "all" ? "All" : KINDS[k]) + " <small>" + (k === "all" ? s[3] : kinds[k]) + "</small></a>"; }).join("") +
@@ -629,11 +630,11 @@
     var q = queue(l.slice().sort(function (a, c) { return (V[a][5] || "9").localeCompare(V[c][5] || "9"); }));
     var cnt = {}; BY_BRAND[b].forEach(function (i) { if (V[i][4]) cnt[V[i][4]] = 1; }); var all = Object.keys(cnt).map(Number).sort(function (a, c) { return a - c; });
     var k = all.indexOf(y), prev = all[k - 1], next = all[k + 1];
-    var h = '<div class="hub" style="' + bvars(b) + '"><header class="hh" style="' + bvars(b) + ';padding:16px 0"><div class="pat" style="background:' + x.pat + '"></div><div class="wrap"><a href="#/b/' + b + '/years" style="display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#ffffffcc">' + ICON.back.replace("<svg", '<svg width="18" height="18"') + '<img src="' + x.logo + '" alt="" style="height:26px;width:auto;max-width:110px;object-fit:contain"></a><h1>' + esc(x.name) + " " + (y || "· Undated") + '</h1><p class="tl">' + l.length + " videos across " + sis.length + " series</p>" +
+    var h = '<div class="hub" style="' + bvars(b) + '"><header class="hh" style="' + bvars(b) + ';padding:1rem 0"><div class="pat" style="background:' + x.pat + '"></div><div class="wrap"><a href="#/b/' + b + '/years" style="display:inline-flex;align-items:center;gap:0.5rem;font-weight:700;font-size:0.8125rem;color:#ffffffcc">' + ICON.back.replace("<svg", '<svg width="18" height="18"') + '<img src="' + x.logo + '" alt="" style="height:1.625rem;width:auto;max-width:6.875rem;object-fit:contain"></a><h1>' + esc(x.name) + " " + (y || "· Undated") + '</h1><p class="tl">' + l.length + " videos across " + sis.length + " series</p>" +
       '<div class="acts">' + (prev ? '<a class="btn gh" href="#/y/' + b + "/" + prev + '">← ' + prev + "</a>" : "") + (next ? '<a class="btn gh" href="#/y/' + b + "/" + next + '">' + next + " →</a>" : "") + '<button class="btn" data-playq="' + q + '">' + ICON.play + "Play year</button></div></div></header><div class=\"wrap\">";
     sis.forEach(function (si) {
       var vl = g[si].sort(function (a, c) { return (V[a][5] || "9").localeCompare(V[c][5] || "9"); });
-      h += '<section class="ysec"><h2 style="font-size:19px">' + esc(S[si][1]) + " <small>" + vl.length + '</small></h2><div class="vl cols">' + vl.slice(0, 60).map(function (i) { return row(i, q); }).join("") + "</div>" + (vl.length > 60 ? '<a class="showall" href="#/s/' + si + '">Open ' + esc(S[si][1]) + " →</a>" : "") + "</section>";
+      h += '<section class="ysec"><h2 style="font-size:1.1875rem">' + esc(S[si][1]) + " <small>" + vl.length + '</small></h2><div class="vl cols">' + vl.slice(0, 60).map(function (i) { return row(i, q); }).join("") + "</div>" + (vl.length > 60 ? '<a class="showall" href="#/s/' + si + '">Open ' + esc(S[si][1]) + " →</a>" : "") + "</section>";
     });
     app.innerHTML = h + foot() + "</div></div>";
   }
@@ -1060,7 +1061,7 @@
     var i = P.i, v = V[i], b = brandOf(i), x = B[b], k = P.q.indexOf(i), cw = cwAll()[v[0]];
     var up = P.q.slice(k + 1, k + 13);
     var names = WR.map(function (w, n) { return [w, n]; }).filter(function (p) { return p[0][1].indexOf(i) >= 0; }).slice(0, 8);
-    if (start || !$("#frame", sheet)) sheet.innerHTML = '<div class="ptop"><div class="pbar"><button class="ib" data-close aria-label="Close">' + ICON.x + '</button>' + ctlHtml() + '<span class="sp"></span><img id="plogo" src="' + x.logo + '" alt="" style="height:24px;width:auto;max-width:100px;object-fit:contain"></div><div class="frame" id="frame"></div></div><div id="pbody"></div>';
+    if (start || !$("#frame", sheet)) sheet.innerHTML = '<div class="ptop"><div class="pbar"><button class="ib" data-close aria-label="Close">' + ICON.x + '</button>' + ctlHtml() + '<span class="sp"></span><img id="plogo" src="' + x.logo + '" alt="" style="height:1.5rem;width:auto;max-width:6.25rem;object-fit:contain"></div><div class="frame" id="frame"></div></div><div id="pbody"></div>';
     else $("#plogo").src = x.logo;
     $("#pbody").innerHTML = '<div class="pinfo" style="' + bvars(b) + '"><h2>' + esc(v[1]) + '</h2><div class="meta">' + kb(v[6]) + "<span>" + esc(fdate(v)) + "</span><span>· " + dur(v[2]) + '</span><a href="#/s/' + v[3] + '" data-close style="color:var(--b1x);font-weight:700">· ' + esc(S[v[3]][1]) + "</a></div>" +
       '<div class="tools"><button class="chip wlc' + (wlHas(v[0]) ? " on" : "") + '" data-wl="' + v[0] + '">' + (wlHas(v[0]) ? "✓ Saved to Watch Later" : "＋ Watch Later") + '</button><button class="tgl' + (autoplayOn() ? " on" : "") + '" data-auto><i></i>Autoplay next</button>' + (cw ? '<span class="kb">Resumed at ' + clock(cw.t) + "</span>" : "") + "</div>" +
@@ -1091,7 +1092,7 @@
     if (id && id !== c.id && location.hash.indexOf("#/live/") === 0) history.replaceState(history.state, "", "#/live/" + c.id);  // old channel link -> its new channel
     setTitle(c.name); nav("live");
     app.innerHTML = '<div class="wrap"><div class="lv-h"><span class="kick">● Live 24/7</span><span class="vwr" id="lviewers" hidden></span></div><div class="rail chips chsw">' + CH.map(function (x) { return '<a class="chip' + (x.id === c.id ? " on" : "") + '" href="#/live/' + x.id + '" data-ch="' + x.id + '">' + esc(x.name) + "</a>"; }).join("") + '</div>' +
-      '<div class="lvgrid" style="margin-top:14px"><div><div class="frame" id="lframe" style="border-radius:16px;overflow:hidden"><div class="tune"><button data-tune>' + "<span>" + ICON.play + "</span>Tune in to " + esc(c.name) + '</button></div></div><div class="lvctl">' + ctlHtml() + '</div><div class="lv-now" id="lnow"></div></div><div><div class="guide" id="lguide"></div>' + chatHtml(c) + '</div></div><p style="color:var(--tx3);font-size:12.5px;margin-top:16px">' + esc(c.desc) + " Schedule is computed from the clock, so it is the same on every device.</p>" + foot() + "</div>";
+      '<div class="lvgrid" style="margin-top:0.875rem"><div><div class="frame" id="lframe"><div class="tune"><button data-tune>' + "<span>" + ICON.play + "</span>Tune in to " + esc(c.name) + '</button></div></div><div class="lvctl">' + ctlHtml() + '</div><div class="lv-now" id="lnow"></div></div><div><div class="guide" id="lguide"></div>' + chatHtml(c) + '</div></div><p style="color:var(--tx3);font-size:0.78125rem;margin-top:1rem">' + esc(c.desc) + " Schedule is computed from the clock, so it is the same on every device.</p>" + foot() + "</div>";
     if (c.events) { LV.evId = null; evFrame(); }
     chatStart(c); vwJoin(c); liveInfo(); ctlSync(); clearInterval(LV.timer); LV.timer = setInterval(liveInfo, c.events ? 1000 : 5000);
   }
@@ -1127,7 +1128,7 @@
     if (c.events) return evInfo(c);
     if (c.hls) return hlsInfo(c);
     var n = chNow(c), v = V[n.i], b = brandOf(n.i), now = Date.now() / 1000;
-    $("#lnow").innerHTML = '<span class="kick" style="color:var(--c3)">Now playing</span><h2>' + esc(v[1]) + '</h2><div class="meta">' + blogo(b).replace("<img", '<img style="height:18px;width:auto;max-width:70px;object-fit:contain"') + "<span>" + esc(S[v[3]][1]) + "</span><span>· " + esc(fdate(v)) + "</span>" + kb(v[6]) + '</div><div class="lv-prog"><i style="width:' + (n.off / v[2] * 100).toFixed(1) + '%"></i></div><div class="lv-times"><span>' + tod(n.began) + " · " + clock(n.off) + " in</span><span>" + clock(n.left) + " left · ends " + tod(now + n.left) + "</span></div>";
+    $("#lnow").innerHTML = '<span class="kick" style="color:var(--c3)">Now playing</span><h2>' + esc(v[1]) + '</h2><div class="meta">' + blogo(b).replace("<img", '<img style="height:1.125rem;width:auto;max-width:4.375rem;object-fit:contain"') + "<span>" + esc(S[v[3]][1]) + "</span><span>· " + esc(fdate(v)) + "</span>" + kb(v[6]) + '</div><div class="lv-prog"><i style="width:' + (n.off / v[2] * 100).toFixed(1) + '%"></i></div><div class="lv-times"><span>' + tod(n.began) + " · " + clock(n.off) + " in</span><span>" + clock(n.left) + " left · ends " + tod(now + n.left) + "</span></div>";
     var g = '<ul><li><b>Now</b><span>' + esc(v[1]) + "</span></li>", t = now + n.left;
     for (var k = 1; k <= 10; k++) { var j = c.items[(n.k + k) % c.items.length]; g += "<li><b>" + tod(t) + "</b><span>" + esc(V[j][1]) + "</span></li>"; t += V[j][2]; }
     $("#lguide").innerHTML = g + "</ul>";
@@ -1137,8 +1138,8 @@
   function hlsInfo(c) {
     epgFresh(c);
     var now = Date.now() / 1000, k = epgAt(c, now), e = k >= 0 ? c.epg[k] : null;
-    $("#lnow").innerHTML = '<span class="kick" style="color:var(--c3)">\u25cf Live \u00b7 ' + esc(c.name) + "</span><h2>" + esc(e ? e[2] + (e[3] ? ": " + e[3] : "") : c.name + " \u00b7 Live 24/7") + '</h2><div class="meta">' + blogo(c.brand).replace("<img", '<img style="height:22px;width:auto;max-width:80px;object-fit:contain"') + "<span>" + (e ? esc(tod(e[0]) + " \u2013 " + tod(e[1])) : "Official free AEW channel") + "</span></div>" +
-      (e && e[4] ? '<p class="lv-desc" style="color:var(--tx2);font-size:13.5px;margin:8px 0 0">' + esc(e[4]) + "</p>" : "") +
+    $("#lnow").innerHTML = '<span class="kick" style="color:var(--c3)">\u25cf Live \u00b7 ' + esc(c.name) + "</span><h2>" + esc(e ? e[2] + (e[3] ? ": " + e[3] : "") : c.name + " \u00b7 Live 24/7") + '</h2><div class="meta">' + blogo(c.brand).replace("<img", '<img style="height:1.375rem;width:auto;max-width:5rem;object-fit:contain"') + "<span>" + (e ? esc(tod(e[0]) + " \u2013 " + tod(e[1])) : "Official free AEW channel") + "</span></div>" +
+      (e && e[4] ? '<p class="lv-desc" style="color:var(--tx2);font-size:0.84375rem;margin:0.5rem 0 0">' + esc(e[4]) + "</p>" : "") +
       (e ? '<div class="lv-prog"><i style="width:' + ((now - e[0]) / (e[1] - e[0]) * 100).toFixed(1) + '%"></i></div><div class="lv-times"><span>' + tod(e[0]) + " \u00b7 " + clock(now - e[0]) + " in</span><span>" + clock(e[1] - now) + " left \u00b7 ends " + tod(e[1]) + "</span></div>" : "");
     var g = "<ul>";
     if (e) g += "<li><b>Now</b><span>" + esc(e[2] + (e[3] ? ": " + e[3] : "")) + "</span></li>";
@@ -1151,7 +1152,7 @@
     P.mode = "live"; LV.playing = "hls:" + c.id;
     mkHls(fr, c, function () {
       P.mode = null; LV.playing = null;
-      fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Live</p><h3>We\'re having trouble with ' + esc(c.name) + '.</h3><p class="when">The live feed isn\u2019t responding right now.</p><button class="btn" data-tune style="margin:10px auto 0">Try again</button></div></div>';
+      fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Live</p><h3>We\'re having trouble with ' + esc(c.name) + '.</h3><p class="when">The live feed isn\u2019t responding right now.</p><button class="btn" data-tune style="margin:0.625rem auto 0">Try again</button></div></div>';
       ctlSync(); if (IS_TV) tvFocus(fr.querySelector("[data-tune]"));
     });
   }
@@ -1175,7 +1176,7 @@
     P.mode = "live"; LV.playing = e[1]; LV.evId = e[0] + e[1];
     (evRumble(e) ? function (el, id, st, en, er) { mkRumble(el, id, st, e[7], en, er); } : mkPlayer)(fr, e[1], function () { return e[7] ? 0 : Date.now() / 1000 - e[0]; },  // e[7]: live stream, join at the live edge
       function () { setTimeout(function () { if (P.mode === "live") { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; liveInfo(); if (evNow(c) && !e[7]) tuneEvent(); else if (e[7]) evFrame(); } }, 300); },
-      function () { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; fr.setAttribute("data-k", "live"); fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Event of the Night</p><h3>We\'re having trouble with tonight\'s broadcast.</h3><p class="when">Stay tuned to ' + esc(c.site) + '</p><button class="btn" data-tune style="margin:10px auto 0">Try again</button></div></div>'; if (IS_TV) tvFocus(fr.querySelector("[data-tune]")); });
+      function () { destroyPlayer(); P.mode = null; LV.playing = null; LV.evId = null; fr.setAttribute("data-k", "live"); fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(c.brand) + '"><div class="evsl">' + blogo(c.brand, "evlogo") + '<p class="k">Event of the Night</p><h3>We\'re having trouble with tonight\'s broadcast.</h3><p class="when">Stay tuned to ' + esc(c.site) + '</p><button class="btn" data-tune style="margin:0.625rem auto 0">Try again</button></div></div>'; if (IS_TV) tvFocus(fr.querySelector("[data-tune]")); });
   }
   /* Hidden Rumble test route (2026-11-28, not linked anywhere): #/rumbletest/<embedId>[/<startSecs>|/live][/tap|/ifr]
      plays a Rumble embed id in the same Rumble container the Event of the Night uses, with a live status readout.
@@ -1188,8 +1189,8 @@
     segs.forEach(function (x) { if (x === "live") live = true; else if (x === "tap") mode = "tap"; else if (x === "ifr") mode = "ifr"; else if (/^\d+$/.test(x)) start = +x; });
     setTitle("Rumble test"); nav(""); LV.ch = null;
     app.innerHTML = '<div class="wrap"><div class="sp-h"><span class="kick">Hidden test</span><h1>Rumble player test</h1><p>Embed id <b>' + esc(id || "(none)") + "</b>" + (live ? " \u00b7 live (no seek)" : " \u00b7 start at " + clock(start)) + " \u00b7 mode <b>" + mode + "</b>" + '</p></div>' +
-      '<p id="rtbig" style="font-size:17px;font-weight:800;margin:0 0 10px">\u2026</p>' +
-      '<div class="frame" id="lframe" style="border-radius:16px;overflow:hidden;max-width:960px"></div><div class="tools" style="margin-top:12px"><button class="chip" id="rtplay">' + ICON.play.replace("<svg", '<svg width="14" height="14"') + 'Play (tap)</button>' + ctlHtml() + '</div><pre id="rtst" style="white-space:pre-wrap;font-size:12px;color:var(--tx2);margin-top:12px"></pre>' + foot() + "</div>";
+      '<p id="rtbig" style="font-size:1.0625rem;font-weight:800;margin:0 0 0.625rem">\u2026</p>' +
+      '<div class="frame" id="lframe" style="border-radius:1rem;overflow:hidden;max-width:60rem"></div><div class="tools" style="margin-top:0.75rem"><button class="chip" id="rtplay">' + ICON.play.replace("<svg", '<svg width="14" height="14"') + 'Play (tap)</button>' + ctlHtml() + '</div><pre id="rtst" style="white-space:pre-wrap;font-size:0.75rem;color:var(--tx2);margin-top:0.75rem"></pre>' + foot() + "</div>";
     if (!id) return;
     var T = { t0: 0, by: "", started: null, auto: null, lastT: null, n: 0 };
     function go(by) {
@@ -1255,7 +1256,8 @@
   }
   function tvAfterRender(mem) {
     setTimeout(function () {
-      if (mem) { window.scrollTo(0, mem.y || 0); var el = findKey(mem.key, app); if (el) return tvFocus(el); }
+      if (mem) { window.scrollTo(0, mem.y || 0); var hk = $("header.top"), el = findKey(mem.key, app), eh = hk && findKey(mem.key, hk);  // 2026-12-01: Back to the header item you left from (e.g. Live TV), not a same-href link in the page
+        if (eh && (eh.textContent || "").trim().slice(0, 40) === mem.key[2]) el = eh; if (el) return tvFocus(el); }
       tvFocus(firstContent());
     }, 40);
   }
@@ -1308,12 +1310,12 @@
       if ((k === "left" || k === "right") && car && cc && cc.classList.contains("car-btn") && car.contains(cc)) { carGo(CAR.i + (k === "right" ? 1 : -1), true); return; }
       if (k === "rw") return seekBy(-10);
       var tmp = (k === "up" || k === "down" || k === "left" || k === "right") ? stickyMask(k) : [];
-      var before = tvCur(), br = before && before.getBoundingClientRect();
+      var before = tvCur(), br = before && before.getBoundingClientRect(), y0 = window.scrollY;
       var r; try { r = key0.apply(T, arguments); } finally { tmp.forEach(function (e) { e.removeAttribute("inert"); }); }
       var after = tvCur();
       if ((k === "left" || k === "right") && br && after && after !== before && document.contains(before)) {  // end of a row: stay put instead of jumping diagonally (e.g. up into the header)
         var ar = after.getBoundingClientRect();
-        if (Math.min(ar.bottom, br.bottom) - Math.max(ar.top, br.top) <= 0) { T.focus(before, false); return r; }
+        if (Math.min(ar.bottom, br.bottom) - Math.max(ar.top, br.top) <= 0) { try { window.scrollTo({ top: y0, left: window.scrollX, behavior: "instant" }); } catch (e) { window.scrollTo(0, y0); } T.focus(before, false); setTimeout(function () { unhide(before); }, 30); return r; }  // 2026-12-01: undo the diagonal move's (smooth) scroll too, so the item stays fully on screen
       }
       if (k !== "enter") setTimeout(function () { unhide(tvCur()); }, k === "menu" ? 450 : 30);
       return r;
