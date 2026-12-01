@@ -1354,7 +1354,7 @@
     switch (r[0]) {
       case "promotions": viewPromotions(); break;
       case "new": viewNew(); break;
-      case "reed": viewReed(); break;
+      case "reed": location.replace("#/"); break; // playlist removed 2026-12-01
       case "later": viewLater(); break;
       case "account": viewAccount(M.mode); M.mode = null; break;
       case "tvlink": viewTvLink(); break;
