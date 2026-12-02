@@ -131,14 +131,24 @@
   function evMetaLogo(c, e) { var p = evPromo(e); return p ? blogo(p).replace("<img", '<img style="height:1.125rem;width:auto;max-width:4.375rem;object-fit:contain"') : blogo(c.brand).replace("<img", '<img style="height:1.625rem;width:auto;max-width:6.875rem;object-fit:contain"'); }
   function evTitle(e) { return e[4] || String(e[2]).replace(/\s+\u00b7\s+Part\s.*$/, ""); }
   function evSub(e) { return e[4] && !e[5] ? e[2] : e[5]; }
-  function evPoster(e) { return e[9] ? e[9] : evRumble(e) ? "" : "https://i.ytimg.com/vi/" + e[1] + "/hqdefault.jpg"; }  // [9] thumb from the schedule wins; Rumble without one: brand art only
+  function evPoster(e) { return e[9] ? e[9] : (evRumble(e) || !e[1]) ? "" : "https://i.ytimg.com/vi/" + e[1] + "/hqdefault.jpg"; }  // [9] thumb from the schedule wins; Rumble without one: brand art only
   function evBgUrl(e) { var u = e ? evPoster(e) : ""; return u ? "url(" + u.replace(/[\s"'()\\<>]/g, function (c) { return "%" + ("0" + c.charCodeAt(0).toString(16)).slice(-2); }) + ")," : ""; }  // unquoted url(): it sits inside a double-quoted style attribute
   // 2026-11-28 Rumble EOTN entries: e[8] === "rumble", e[1] = Rumble embed id ("" = placeholder: guide/carousel only, slate instead of playback)
   function evRumble(e) { return !!(e && e[8] === "rumble"); }
-  function evPlaceholder(e) { return evRumble(e) && !e[1]; }
+  function evPlaceholder(e) { return !!e && !e[1]; }  // 2026-12-02: any pick with no id yet (Rumble or a YouTube live stream not scheduled yet) = slate
+  function evRefetch() {  // 2026-12-02: while a placeholder is on (or within 45 min), re-read channels.json every 60 s so a filled-in id starts without a reload
+    var c = LV.ch, t = Date.now() / 1000; if (!c || !c.events || evRefetch.busy || t - (evRefetch.at || 0) < 60) return;
+    var e = evNow(c) || evNow(c, t + 2700); if (!evPlaceholder(e)) return;
+    evRefetch.at = t; evRefetch.busy = 1;
+    fetch("channels.json?t=" + Math.floor(t), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      evRefetch.busy = 0; var n = (j.channels || []).filter(function (x) { return x.id === c.id; })[0]; if (!n || !n.events) return;
+      if (JSON.stringify(n.events) === JSON.stringify(c.events)) return; c.events = n.events;
+      var fr = $("#lframe"); if (fr) fr.removeAttribute("data-k"); if (P.mode !== "live") evFrame(); liveInfo();
+    }).catch(function () { evRefetch.busy = 0; });
+  }
   function evImg(e) {  // carousel art for a pick: YouTube maxres, the schedule's thumb, or the promotion's brand art
     if (e[9]) return '<img src="' + esc(e[9]) + '" alt="" loading="eager" onerror="this.style.opacity=0">';
-    if (!evRumble(e)) return ytImg(e[1]);
+    if (!evRumble(e) && e[1]) return ytImg(e[1]);
     var p = evPromo(e) || "ww"; return '<div class="evart" style="background:' + B[p].pat + '"><img src="' + B[p].logo + '" alt="" loading="eager"></div>';
   }
   function evState(c) {  // {live, ev, next, label, cd}
@@ -1094,7 +1104,7 @@
     app.innerHTML = '<div class="wrap"><div class="lv-h"><span class="kick">● Live 24/7</span><span class="vwr" id="lviewers" hidden></span></div><div class="rail chips chsw">' + CH.map(function (x) { return '<a class="chip' + (x.id === c.id ? " on" : "") + '" href="#/live/' + x.id + '" data-ch="' + x.id + '">' + esc(x.name) + "</a>"; }).join("") + '</div>' +
       '<div class="lvgrid" style="margin-top:0.875rem"><div><div class="frame" id="lframe"><div class="tune"><button data-tune>' + "<span>" + ICON.play + "</span>Tune in to " + esc(c.name) + '</button></div></div><div class="lvctl">' + ctlHtml() + '</div><div class="lv-now" id="lnow"></div></div><div><div class="guide" id="lguide"></div>' + chatHtml(c) + '</div></div><p style="color:var(--tx3);font-size:0.78125rem;margin-top:1rem">' + esc(c.desc) + " Schedule is computed from the clock, so it is the same on every device.</p>" + foot() + "</div>";
     if (c.events) { LV.evId = null; evFrame(); }
-    chatStart(c); vwJoin(c); liveInfo(); ctlSync(); clearInterval(LV.timer); LV.timer = setInterval(liveInfo, c.events ? 1000 : 5000);
+    chatStart(c); vwJoin(c); liveInfo(); ctlSync(); clearInterval(LV.timer); LV.timer = setInterval(function () { liveInfo(); if (c.events) evRefetch(); }, c.events ? 1000 : 5000);
   }
   function evFrame() {  // not playing: tune button when the event is on the air, otherwise the branded "Coming" slate with countdown
     var c = LV.ch, fr = $("#lframe"); if (!c || !fr || P.mode === "live") return;
@@ -1103,7 +1113,7 @@
     fr.setAttribute("data-k", k); setTimeout(ctlSync, 0);
     var bg = '<div class="evbg" style="background-image:' + evBgUrl(e) + "linear-gradient(135deg," + B[b].b1 + ',#0B0B16 70%)"></div>';
     if (st.live && evPlaceholder(e)) fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(b) + '">' + bg + '<div class="evsl">' + blogo(b, "evlogo") + '<p class="k">' + esc("Tonight" + (evPromo(e) ? " \u00b7 " + B[evPromo(e)].name : "")) + "</p><h3>" + esc(evTitle(e)) + "</h3>" + (evSub(e) ? "<p>" + esc(evSub(e)) + "</p>" : "") +
-      '<p class="when">' + esc("Starts at " + etHr(e[0]) + " on Rumble") + '</p><p class="cd">The live stream will appear here as soon as it\u2019s up.</p></div></div>';
+      '<p class="when">' + esc("Starts at " + etHr(e[0]) + (evRumble(e) ? " on Rumble" : "")) + '</p><p class="cd">The live stream will appear here as soon as it\u2019s up.</p></div></div>';
     else if (st.live) fr.innerHTML = '<div class="tune evtune" style="' + bvars(b) + '">' + bg + '<button data-tune><span>' + ICON.play + "</span>Watch " + esc(c.name) + "<small>" + esc(evTitle(e)) + " · Live now</small></button></div>";
     else fr.innerHTML = '<div class="tune evtune evslate" style="' + bvars(b) + '">' + bg + '<div class="evsl">' + blogo(b, "evlogo") + '<p class="k">' + (e ? esc(etDay(e[0]) + (evPromo(e) ? " \u00b7 " + B[evPromo(e)].name : "")) : "Event of the Night") + "</p>" +
       (e ? "<h3>" + esc(evTitle(e)) + "</h3>" + (evSub(e) ? "<p>" + esc(evSub(e)) + "</p>" : "") + '<p class="when">' + esc(st.label) + (evRumble(e) ? " on Rumble" : "") + '</p><p class="cd" data-evcd="' + e[0] + '">Starts in ' + clock(st.cd) + "</p>"
